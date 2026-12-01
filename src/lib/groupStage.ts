@@ -137,6 +137,31 @@ export function getGroupMemberIds(
   return [...seen];
 }
 
+export interface GroupRest {
+  category: Category;
+  group: 'A' | 'B';
+  teamId: string;
+}
+
+/**
+ * Equipos que descansan en cada grupo en un día dado. Solo se listan los grupos
+ * que tienen partidos ese día; los miembros salen de todos los partidos del grupo.
+ */
+export function findGroupRests(dayMatches: Match[], allMatches: Match[]): GroupRest[] {
+  const groupDay = dayMatches.filter((m) => m.playoffStage === 'GRUPOS' && m.groupName);
+  const categories = [...new Set(groupDay.map((m) => m.category))].sort();
+  return categories.flatMap((category) =>
+    (['A', 'B'] as const).flatMap((group) => {
+      const played = groupDay.filter((m) => m.category === category && m.groupName === group);
+      if (played.length === 0) return [];
+      const playing = new Set(played.flatMap((m) => [m.homeTeamId, m.awayTeamId]));
+      return getGroupMemberIds(category, allMatches, group)
+        .filter((id) => !playing.has(id))
+        .map((teamId) => ({ category, group, teamId }));
+    })
+  );
+}
+
 export function groupStageComplete(cat: Category, matches: Match[]): boolean {
   const groupMatches = matches.filter(
     (m) => m.category === cat && m.playoffStage === 'GRUPOS'

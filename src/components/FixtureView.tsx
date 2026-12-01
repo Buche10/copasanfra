@@ -7,7 +7,7 @@ import { restingTeamIds, nextRoundToPlay } from '@/lib/resting';
 import { MatchDetailModal } from './MatchDetailModal';
 import { MatchEditModal } from './MatchEditModal';
 import { GroupStandings } from './GroupStandings';
-import { getGroupMemberIds } from '@/lib/groupStage';
+import { findGroupRests } from '@/lib/groupStage';
 import { Calendar, MapPin, ChevronRight, ChevronLeft, Edit3, Trophy, ListOrdered, Clock, Coffee } from 'lucide-react';
 
 interface FixtureViewProps {
@@ -320,13 +320,6 @@ export const FixtureView: React.FC<FixtureViewProps> = ({
             const groupMatches = playoffMatches.filter((m) => m.playoffStage === 'GRUPOS');
             const hasGroups = groupMatches.length > 0;
             const groupCategory = groupMatches[0]?.category ?? viewCategory;
-            const groupMembers =
-              hasGroups && groupCategory
-                ? {
-                    A: getGroupMemberIds(groupCategory, matches, 'A'),
-                    B: getGroupMemberIds(groupCategory, matches, 'B'),
-                  }
-                : null;
             const groupRounds = Array.from(new Set(groupMatches.map((m) => m.round))).sort((a, b) => a - b);
 
             return (
@@ -351,20 +344,10 @@ export const FixtureView: React.FC<FixtureViewProps> = ({
                           {groupRounds.map((r) => {
                             const rMatches = groupMatches.filter((m) => m.round === r);
                             const rDate = rMatches[0]?.date;
-                            const restingByGroup = (['A', 'B'] as const)
-                              .map((g) => {
-                                const memberIds = groupMembers?.[g] ?? [];
-                                const playing = new Set(
-                                  rMatches
-                                    .filter((m) => m.groupName === g)
-                                    .flatMap((m) => [m.homeTeamId, m.awayTeamId])
-                                );
-                                const restTeam = memberIds
-                                  .map((id) => teamMap.get(id))
-                                  .find((t) => t && !playing.has(t.id));
-                                return restTeam ? { group: g, team: restTeam } : null;
-                              })
-                              .filter(Boolean) as Array<{ group: 'A' | 'B'; team: Team }>;
+                            const restingByGroup = findGroupRests(rMatches, matches).flatMap(({ group, teamId }) => {
+                              const team = teamMap.get(teamId);
+                              return team ? [{ group, team }] : [];
+                            });
 
                             return (
                               <div key={r} className="space-y-3">

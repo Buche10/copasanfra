@@ -5,6 +5,7 @@ import { toPng } from 'html-to-image';
 import { Match, Team, Category } from '@/types';
 import { asset } from '@/lib/basePath';
 import { findWalkoverRests, walkoverRestNotice, WalkoverRest } from '@/lib/walkover';
+import { findGroupRests, GroupRest } from '@/lib/groupStage';
 import { Download, FileImage, CalendarDays, ClipboardList, ChevronDown, Loader2 } from 'lucide-react';
 
 interface CalendarExportProps {
@@ -28,7 +29,22 @@ const WalkoverNotes: React.FC<{ rests: WalkoverRest[]; className?: string }> = (
     </div>
   );
 
-const fmtLongDate = (iso?: string) => {
+// Aviso de equipos que descansan en cada grupo (fase de grupos, p. ej. +40 Varones).
+const GroupRestNotes: React.FC<{ rests: GroupRest[]; teamName: (id: string) => string }> = ({ rests, teamName }) =>
+  rests.length === 0 ? null : (
+    <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
+      <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-700 mb-1">Descansan esta fecha</p>
+      <ul className="space-y-1">
+        {rests.map((r) => (
+          <li key={`${r.category}-${r.group}-${r.teamId}`} className="text-xs font-semibold text-slate-800 leading-snug">
+            {r.category} - Grupo {r.group} descansa: <strong>{teamName(r.teamId)}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+const fmtLongDate =(iso?: string) => {
   if (!iso) return '';
   return new Date(iso + 'T00:00:00').toLocaleDateString('es-EC', {
     weekday: 'long',
@@ -90,6 +106,11 @@ export const CalendarExport: React.FC<CalendarExportProps> = ({ matches: allMatc
   const dayRests = useMemo(
     () => findWalkoverRests(matches.filter((m) => m.date === activeDate), teams),
     [matches, teams, activeDate]
+  );
+
+  const dayGroupRests = useMemo(
+    () => findGroupRests(matches.filter((m) => m.date === activeDate), matches),
+    [matches, activeDate]
   );
 
   // Partidos de la categoría, agrupados por jornada.
@@ -246,10 +267,11 @@ export const CalendarExport: React.FC<CalendarExportProps> = ({ matches: allMatc
                       </tr>
                     ))}
                   </tbody>
-                  {dayRests.length > 0 && (
+                  {(dayRests.length > 0 || dayGroupRests.length > 0) && (
                     <tfoot>
                       <tr>
-                        <td colSpan={4} className="px-4 py-3">
+                        <td colSpan={4} className="px-4 py-3 space-y-2">
+                          <GroupRestNotes rests={dayGroupRests} teamName={teamName} />
                           <WalkoverNotes rests={dayRests} />
                         </td>
                       </tr>
