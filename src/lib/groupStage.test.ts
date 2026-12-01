@@ -5,6 +5,7 @@ import {
   buildGroups,
   calculateGroupStandings,
   generateGroupStageMatches,
+  findGroupRests,
   getGroupMemberIds,
   groupStageComplete,
   hasGroupStage,
@@ -499,5 +500,65 @@ describe('groupStage', () => {
     const batch = buildCreateGroupStageBatch(all, teams, gen.matches, shifted);
     expect(batch.upserts).toHaveLength(21); // 20 de grupos + 1 de cuartos movido
     expect(batch.nextMatches.some((m) => m.id === 'c1' && m.date === '2027-01-02')).toBe(true);
+  });
+});
+
+describe('findGroupRests', () => {
+  const groupMatch = (
+    id: string,
+    group: 'A' | 'B',
+    home: string,
+    away: string,
+    date: string,
+    status: Match['status'] = 'SCHEDULED'
+  ): Match => ({
+    ...makeRegularMatch(id, 1, home, away, 0, 0, date),
+    status,
+    isPlayoff: true,
+    playoffStage: 'GRUPOS',
+    groupName: group,
+  });
+
+  // Grupo A: a1..a5, grupo B: b1..b5. Fecha 1: descansan a5 y b5. Fecha 2: descansan a1 y b1.
+  const all: Match[] = [
+    groupMatch('g1', 'A', 'a1', 'a2', '2026-12-05', 'FINISHED'),
+    groupMatch('g2', 'A', 'a3', 'a4', '2026-12-05'),
+    groupMatch('g3', 'B', 'b1', 'b2', '2026-12-05'),
+    groupMatch('g4', 'B', 'b3', 'b4', '2026-12-05'),
+    groupMatch('g5', 'A', 'a2', 'a5', '2026-12-12'),
+    groupMatch('g6', 'A', 'a3', 'a4', '2026-12-12'),
+    groupMatch('g7', 'B', 'b2', 'b5', '2026-12-12'),
+    groupMatch('g8', 'B', 'b3', 'b4', '2026-12-12'),
+  ];
+  const day = (d: string) => all.filter((m) => m.date === d);
+
+  it('devuelve el equipo que descansa en cada grupo, A antes que B', () => {
+    expect(findGroupRests(day('2026-12-05'), all)).toEqual([
+      { category: '+40 Varones', group: 'A', teamId: 'a5' },
+      { category: '+40 Varones', group: 'B', teamId: 'b5' },
+    ]);
+    expect(findGroupRests(day('2026-12-12'), all).map((r) => r.teamId)).toEqual(['a1', 'b1']);
+  });
+
+  it('un partido terminado cuenta como jugado', () => {
+    const rests = findGroupRests(day('2026-12-05'), all).map((r) => r.teamId);
+    expect(rests).not.toContain('a1');
+    expect(rests).not.toContain('a2');
+  });
+
+  it('devuelve vacio si el dia no tiene partidos de grupos', () => {
+    const regular = [makeRegularMatch('r1', 1, 'x', 'y', 0, 0, '2026-12-05', 'Abierta Varones')];
+    expect(findGroupRests(regular, [...all, ...regular])).toEqual([]);
+  });
+
+  it('solo lista los grupos que juegan ese dia', () => {
+    const onlyA = day('2026-12-05').filter((m) => m.groupName === 'A');
+    expect(findGroupRests(onlyA, all)).toEqual([{ category: '+40 Varones', group: 'A', teamId: 'a5' }]);
+  });
+
+  it('no muta las entradas', () => {
+    const snapshot = JSON.stringify(all);
+    findGroupRests(day('2026-12-05'), all);
+    expect(JSON.stringify(all)).toBe(snapshot);
   });
 });
