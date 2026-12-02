@@ -176,7 +176,7 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
           </div>
           <div className="flex items-center gap-2">
             <HelpCircle className="w-4 h-4 text-slate-400" />
-            <span>Criterios: Puntos → Enfrentamiento Directo → Diferencia Goles → Goles Favor</span>
+            <span>Criterios: Puntos → Diferencia Goles → Goles Favor → Enfrentamiento Directo → Fair Play</span>
           </div>
         </div>
       </div>

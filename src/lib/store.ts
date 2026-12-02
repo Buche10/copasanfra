@@ -466,152 +466,142 @@ export async function importAllData(raw: unknown): Promise<string | null> {
 // STATISTICAL CALCULATIONS
 // ----------------------------------------------------
 
+type HeadToHeadStats = Record<string, { pts: number; dg: number; gf: number }>;
+
+function createStanding(team: Team): TeamStanding {
+  return {
+    teamId: team.id, teamName: team.name, shortName: team.shortName,
+    logo: team.logo, primaryColor: team.primaryColor,
+    pj: 0, pg: 0, pe: 0, pp: 0,
+    gf: 0, gc: 0, dg: 0,
+    yellowCards: 0, redCards: 0, fairPlayPoints: 0, pts: 0,
+  };
+}
+
+function applyMatchToStandings(standingsMap: Record<string, TeamStanding>, match: Match): void {
+  if (match.status === 'FINISHED') {
+    const home = standingsMap[match.homeTeamId];
+    const away = standingsMap[match.awayTeamId];
+    if (home && away) {
+      home.pj += 1;
+      away.pj += 1;
+      home.gf += match.homeScore;
+      home.gc += match.awayScore;
+      away.gf += match.awayScore;
+      away.gc += match.homeScore;
+      if (match.homeScore > match.awayScore) {
+        home.pg += 1;
+        home.pts += 3;
+        away.pp += 1;
+      } else if (match.awayScore > match.homeScore) {
+        away.pg += 1;
+        away.pts += 3;
+        home.pp += 1;
+      } else {
+        home.pe += 1;
+        home.pts += 1;
+        away.pe += 1;
+        away.pts += 1;
+      }
+    }
+  }
+
+  // Count cards across finished and live matches
+  if (match.status === 'FINISHED' || match.status === 'IN_PROGRESS') {
+    match.events.forEach((ev) => {
+      const team = standingsMap[ev.teamId];
+      if (team) {
+        if (ev.type === 'YELLOW_CARD') team.yellowCards += 1;
+        if (ev.type === 'RED_CARD') team.redCards += 1;
+      }
+    });
+  }
+}
+
+function buildStandings(teams: Team[], matches: Match[]): TeamStanding[] {
+  const standingsMap: Record<string, TeamStanding> = {};
+  teams.forEach((team) => {
+    standingsMap[team.id] = createStanding(team);
+  });
+  matches.forEach((match) => applyMatchToStandings(standingsMap, match));
+  const standings = Object.values(standingsMap);
+  standings.forEach((st) => {
+    st.dg = st.gf - st.gc;
+    st.fairPlayPoints = st.yellowCards * 1 + st.redCards * 3;
+  });
+  return standings;
+}
+
+function computeHeadToHead(matches: Match[], groupIds: Set<string>): HeadToHeadStats {
+  const h2h: HeadToHeadStats = {};
+  groupIds.forEach((id) => { h2h[id] = { pts: 0, dg: 0, gf: 0 }; });
+  matches.forEach((m) => {
+    if (m.status !== 'FINISHED') return;
+    if (!groupIds.has(m.homeTeamId) || !groupIds.has(m.awayTeamId)) return;
+    h2h[m.homeTeamId].gf += m.homeScore;
+    h2h[m.homeTeamId].dg += m.homeScore - m.awayScore;
+    h2h[m.awayTeamId].gf += m.awayScore;
+    h2h[m.awayTeamId].dg += m.awayScore - m.homeScore;
+    if (m.homeScore > m.awayScore) {
+      h2h[m.homeTeamId].pts += 3;
+    } else if (m.awayScore > m.homeScore) {
+      h2h[m.awayTeamId].pts += 3;
+    } else {
+      h2h[m.homeTeamId].pts += 1;
+      h2h[m.awayTeamId].pts += 1;
+    }
+  });
+  return h2h;
+}
+
+function compareOverall(a: TeamStanding, b: TeamStanding): number {
+  if (b.pts !== a.pts) return b.pts - a.pts;
+  if (b.dg !== a.dg) return b.dg - a.dg;
+  return b.gf - a.gf;
+}
+
+function isSameOverallBlock(a: TeamStanding, b: TeamStanding): boolean {
+  return a.pts === b.pts && a.dg === b.dg && a.gf === b.gf;
+}
+
+function sortTiedBlock(block: TeamStanding[], matches: Match[]): void {
+  const groupIds = new Set(block.map((st) => st.teamId));
+  const h2h = computeHeadToHead(matches, groupIds);
+  block.sort((a, b) => {
+    const ha = h2h[a.teamId];
+    const hb = h2h[b.teamId];
+    if (hb.pts !== ha.pts) return hb.pts - ha.pts;
+    if (hb.dg !== ha.dg) return hb.dg - ha.dg;
+    if (hb.gf !== ha.gf) return hb.gf - ha.gf;
+    return a.fairPlayPoints - b.fairPlayPoints;
+  });
+}
+
+function applyTiebreakers(standings: TeamStanding[], matches: Match[]): TeamStanding[] {
+  const sorted = [...standings].sort(compareOverall);
+  const result: TeamStanding[] = [];
+  let i = 0;
+  while (i < sorted.length) {
+    let j = i + 1;
+    while (j < sorted.length && isSameOverallBlock(sorted[i], sorted[j])) j += 1;
+    const block = sorted.slice(i, j);
+    if (block.length > 1) sortTiedBlock(block, matches);
+    result.push(...block);
+    i = j;
+  }
+  return result;
+}
+
 export function calculateStandings(teams: Team[], matches: Match[], category?: Category | 'ALL'): TeamStanding[] {
   const filteredTeams = !category || category === 'ALL' ? teams : teams.filter(t => t.category === category);
   const filteredMatches = !category || category === 'ALL' ? matches : matches.filter(m => m.category === category);
 
-  const standingsMap: Record<string, TeamStanding> = {};
+  const standings = buildStandings(filteredTeams, filteredMatches);
 
-  filteredTeams.forEach((t) => {
-    standingsMap[t.id] = {
-      teamId: t.id,
-      teamName: t.name,
-      shortName: t.shortName,
-      logo: t.logo,
-      primaryColor: t.primaryColor,
-      pj: 0,
-      pg: 0,
-      pe: 0,
-      pp: 0,
-      gf: 0,
-      gc: 0,
-      dg: 0,
-      yellowCards: 0,
-      redCards: 0,
-      fairPlayPoints: 0,
-      pts: 0,
-    };
-  });
-
-  filteredMatches.forEach((m) => {
-    // Count finished matches for team points
-    if (m.status === 'FINISHED') {
-      const home = standingsMap[m.homeTeamId];
-      const away = standingsMap[m.awayTeamId];
-
-      if (home && away) {
-        home.pj += 1;
-        away.pj += 1;
-
-        home.gf += m.homeScore;
-        home.gc += m.awayScore;
-        away.gf += m.awayScore;
-        away.gc += m.homeScore;
-
-        if (m.homeScore > m.awayScore) {
-          home.pg += 1;
-          home.pts += 3;
-          away.pp += 1;
-        } else if (m.awayScore > m.homeScore) {
-          away.pg += 1;
-          away.pts += 3;
-          home.pp += 1;
-        } else {
-          home.pe += 1;
-          home.pts += 1;
-          away.pe += 1;
-          away.pts += 1;
-        }
-      }
-    }
-
-    // Count cards across finished and live matches
-    if (m.status === 'FINISHED' || m.status === 'IN_PROGRESS') {
-      m.events.forEach((ev) => {
-        const team = standingsMap[ev.teamId];
-        if (team) {
-          if (ev.type === 'YELLOW_CARD') team.yellowCards += 1;
-          if (ev.type === 'RED_CARD') team.redCards += 1;
-        }
-      });
-    }
-  });
-
-  // Calculate GD & Fair play points
-  Object.values(standingsMap).forEach((st) => {
-    st.dg = st.gf - st.gc;
-    st.fairPlayPoints = st.yellowCards * 1 + st.redCards * 3;
-  });
-
-  // Tiebreaker order: Pts -> Enfrentamiento directo (mini-liga entre empatados)
-  // -> Diferencia de goles -> Goles a favor -> Fair Play.
-  // Para cambiar el orden, reordená los criterios en overallCompare / el sort del grupo.
-  const allStandings = Object.values(standingsMap);
-
-  // Head-to-head mini-league among a set of tied teams (only matches between them)
-  const computeHeadToHead = (groupIds: Set<string>) => {
-    const h2h: Record<string, { pts: number; dg: number; gf: number }> = {};
-    groupIds.forEach((id) => {
-      h2h[id] = { pts: 0, dg: 0, gf: 0 };
-    });
-
-    filteredMatches.forEach((m) => {
-      if (m.status !== 'FINISHED') return;
-      if (!groupIds.has(m.homeTeamId) || !groupIds.has(m.awayTeamId)) return;
-
-      h2h[m.homeTeamId].gf += m.homeScore;
-      h2h[m.homeTeamId].dg += m.homeScore - m.awayScore;
-      h2h[m.awayTeamId].gf += m.awayScore;
-      h2h[m.awayTeamId].dg += m.awayScore - m.homeScore;
-
-      if (m.homeScore > m.awayScore) {
-        h2h[m.homeTeamId].pts += 3;
-      } else if (m.awayScore > m.homeScore) {
-        h2h[m.awayTeamId].pts += 3;
-      } else {
-        h2h[m.homeTeamId].pts += 1;
-        h2h[m.awayTeamId].pts += 1;
-      }
-    });
-
-    return h2h;
-  };
-
-  const overallCompare = (a: TeamStanding, b: TeamStanding) => {
-    if (b.dg !== a.dg) return b.dg - a.dg;
-    if (b.gf !== a.gf) return b.gf - a.gf;
-    return a.fairPlayPoints - b.fairPlayPoints;
-  };
-
-  // 1. Primary sort by points
-  allStandings.sort((a, b) => b.pts - a.pts);
-
-  // 2. Break ties within equal-points groups by head-to-head, then overall criteria
-  const sorted: TeamStanding[] = [];
-  let i = 0;
-  while (i < allStandings.length) {
-    let j = i;
-    while (j < allStandings.length && allStandings[j].pts === allStandings[i].pts) j++;
-
-    const group = allStandings.slice(i, j);
-    if (group.length > 1) {
-      const groupIds = new Set(group.map((s) => s.teamId));
-      const h2h = computeHeadToHead(groupIds);
-      group.sort((a, b) => {
-        const ha = h2h[a.teamId];
-        const hb = h2h[b.teamId];
-        if (hb.pts !== ha.pts) return hb.pts - ha.pts;
-        if (hb.dg !== ha.dg) return hb.dg - ha.dg;
-        if (hb.gf !== ha.gf) return hb.gf - ha.gf;
-        return overallCompare(a, b);
-      });
-    }
-
-    sorted.push(...group);
-    i = j;
-  }
-
-  return sorted;
+  // Tiebreaker order: Puntos -> Diferencia de goles -> Goles a favor
+  // -> Enfrentamiento directo (mini-liga entre los equipos que siguen
+  // empatados en puntos, DG y GF) -> Fair Play ascendente.
+  return applyTiebreakers(standings, filteredMatches);
 }
 
 export function calculateScorers(players: Player[], teams: Team[], matches: Match[], category?: Category | 'ALL'): PlayerScorer[] {
