@@ -757,3 +757,215 @@ describe('planCalendarArrangement - fase de grupos', () => {
     });
   });
 });
+
+describe('planCalendarArrangement - grupos y retirados', () => {
+  const build40Regular = (teams: Team[]): Match[] => {
+    const out: Match[] = [];
+    let r = 1;
+    for (let i = 0; i < teams.length; i++) {
+      for (let j = i + 1; j < teams.length; j++) {
+        out.push(
+          createMatch(`r40-${r}`, '+40 Varones', '2026-10-03', teams[i].id, teams[j].id, {
+            round: r++,
+            status: 'FINISHED',
+            homeScore: 1,
+          })
+        );
+      }
+    }
+    return out;
+  };
+
+  it('limpia hora y cancha de un partido GRUPOS futuro contra un equipo retirado y lo cuenta en clearedMatches', () => {
+    const teams = [
+      createTeam('q1', 'Lawyers (+40)', '+40 Varones'),
+      createTeam('q2', 'Fuerza Legal (+40)', '+40 Varones'),
+      createTeam('q3', 'Vodka Jr.', '+40 Varones'),
+      { ...createTeam('q4', 'Sporting Legal', '+40 Varones'), withdrawn: true },
+    ];
+    const regular = build40Regular(teams);
+    const grpRet: Match = {
+      ...createMatch('grp-ret', '+40 Varones', '2026-12-12', 'q4', 'q1', {
+        round: 10,
+        time: '14:30',
+        stadium: 'Cancha 1',
+      }),
+      isPlayoff: true,
+      playoffStage: 'GRUPOS',
+      groupName: 'B',
+    };
+
+    const plan = planCalendarArrangement({
+      matches: [...regular, grpRet],
+      teams,
+      players: [],
+      activeCategories: ['+40 Varones'],
+      today: '2026-12-07',
+    });
+
+    expect(plan.clearedMatches).toBe(1);
+    expect(plan.matches.find((m) => m.id === 'grp-ret')).toMatchObject({ time: '', stadium: '' });
+    expect(plan.conflicts).toEqual([]);
+  });
+
+  it('no cambia un partido GRUPOS contra retirado que ya esta FINISHED', () => {
+    const teams = [
+      createTeam('q1', 'Lawyers (+40)', '+40 Varones'),
+      createTeam('q2', 'Fuerza Legal (+40)', '+40 Varones'),
+      createTeam('q3', 'Vodka Jr.', '+40 Varones'),
+      { ...createTeam('q4', 'Sporting Legal', '+40 Varones'), withdrawn: true },
+    ];
+    const regular = build40Regular(teams);
+    const grpFin: Match = {
+      ...createMatch('grp-fin', '+40 Varones', '2026-12-12', 'q4', 'q1', {
+        round: 10,
+        time: '14:30',
+        stadium: 'Cancha 1',
+        status: 'FINISHED',
+        awayScore: 3,
+      }),
+      isPlayoff: true,
+      playoffStage: 'GRUPOS',
+      groupName: 'B',
+    };
+
+    const plan = planCalendarArrangement({
+      matches: [...regular, grpFin],
+      teams,
+      players: [],
+      activeCategories: ['+40 Varones'],
+      today: '2026-12-07',
+    });
+
+    expect(plan.clearedMatches).toBe(0);
+    expect(plan.matches.find((m) => m.id === 'grp-fin')).toMatchObject({
+      time: '14:30',
+      stadium: 'Cancha 1',
+      status: 'FINISHED',
+    });
+    expect(plan.conflicts).toEqual([]);
+  });
+
+  it('congela la fecha del 2026-12-19 con partido GRUPOS jugable y conserva horas de Abierta sin choques', () => {
+    const teams40 = [
+      createTeam('f40', 'Fuerza Legal (+40)', '+40 Varones', 'club-legal'),
+      createTeam('a40', 'Alianza Legal (+40)', '+40 Varones'),
+      createTeam('l40', 'Lawyers (+40)', '+40 Varones'),
+      createTeam('v40', 'Vodka Jr.', '+40 Varones'),
+    ];
+    const teamsAb = [
+      createTeam('abog', 'Abogadasos', 'Abierta Varones'),
+      createTeam('law', 'Lawyers', 'Abierta Varones'),
+      createTeam('flegal', 'Fuerza Legal', 'Abierta Varones', 'club-legal'),
+      createTeam('lex', 'Lex Pro FC', 'Abierta Varones'),
+    ];
+    // Doble vuelta completa de 4 equipos (6 jornadas, 12 partidos):
+    // J1 (12-dic, FINISHED), J2 (19-dic, SCHEDULED con grupo), J3-J6 (12-dic FINISHED para no completar).
+    const regular = [
+      ...build40Regular(teams40),
+      createMatch('ab-r1-1', 'Abierta Varones', '2026-12-12', 'abog', 'flegal', { round: 1, status: 'FINISHED', homeScore: 1 }),
+      createMatch('ab-r1-2', 'Abierta Varones', '2026-12-12', 'law', 'lex', { round: 1, status: 'FINISHED', homeScore: 1 }),
+      createMatch('ab-r2-1', 'Abierta Varones', '2026-12-19', 'abog', 'law', { round: 2, time: '10:10', stadium: 'Cancha 2' }),
+      createMatch('ab-r2-2', 'Abierta Varones', '2026-12-19', 'flegal', 'lex', { round: 2, time: '11:15', stadium: 'Cancha 1' }),
+      createMatch('ab-r3-1', 'Abierta Varones', '2026-12-12', 'abog', 'lex', { round: 3, status: 'FINISHED', homeScore: 1 }),
+      createMatch('ab-r3-2', 'Abierta Varones', '2026-12-12', 'flegal', 'law', { round: 3, status: 'FINISHED', homeScore: 1 }),
+      createMatch('ab-r4-1', 'Abierta Varones', '2026-12-12', 'flegal', 'abog', { round: 4, status: 'FINISHED', homeScore: 1 }),
+      createMatch('ab-r4-2', 'Abierta Varones', '2026-12-12', 'lex', 'law', { round: 4, status: 'FINISHED', homeScore: 1 }),
+      createMatch('ab-r5-1', 'Abierta Varones', '2026-12-12', 'law', 'abog', { round: 5, status: 'FINISHED', homeScore: 1 }),
+      createMatch('ab-r5-2', 'Abierta Varones', '2026-12-12', 'lex', 'flegal', { round: 5, status: 'FINISHED', homeScore: 1 }),
+      createMatch('ab-r6-1', 'Abierta Varones', '2026-12-12', 'lex', 'abog', { round: 6, status: 'FINISHED', homeScore: 1 }),
+      createMatch('ab-r6-2', 'Abierta Varones', '2026-12-12', 'law', 'flegal', { round: 6, status: 'FINISHED', homeScore: 1 }),
+    ];
+    const grp19: Match = {
+      ...createMatch('grp-19', '+40 Varones', '2026-12-19', 'f40', 'a40', {
+        round: 10,
+        time: '09:05',
+        stadium: 'Cancha 2',
+      }),
+      isPlayoff: true,
+      playoffStage: 'GRUPOS',
+      groupName: 'A',
+    };
+
+    const plan = planCalendarArrangement({
+      matches: [...regular, grp19],
+      teams: [...teams40, ...teamsAb],
+      players: [],
+      activeCategories: ['+40 Varones', 'Abierta Varones'],
+      today: '2026-12-07',
+    });
+
+    expect(plan.matches.find((m) => m.id === 'grp-19')).toMatchObject({ time: '09:05', stadium: 'Cancha 2' });
+    expect(plan.matches.find((m) => m.id === 'ab-r2-1')).toMatchObject({ time: '10:10', stadium: 'Cancha 2' });
+    expect(plan.matches.find((m) => m.id === 'ab-r2-2')).toMatchObject({ time: '11:15', stadium: 'Cancha 1' });
+    expect(plan.retimedMatches).toBe(0);
+    expect(plan.warnings.some((w) => w.includes('2026-12-19: se mantiene como está'))).toBe(true);
+    expect(plan.conflicts).toEqual([]);
+  });
+
+  it('avisa cuando una fecha con grupos tiene un partido jugable sin hora', () => {
+    const teams40 = [
+      createTeam('f40', 'Fuerza Legal (+40)', '+40 Varones'),
+      createTeam('a40', 'Alianza Legal (+40)', '+40 Varones'),
+      createTeam('l40', 'Lawyers (+40)', '+40 Varones'),
+      createTeam('v40', 'Vodka Jr.', '+40 Varones'),
+    ];
+    const teamsAb = [
+      createTeam('ab1', 'Abierta 1', 'Abierta Varones'),
+      createTeam('ab2', 'Abierta 2', 'Abierta Varones'),
+    ];
+    const regular = [
+      ...build40Regular(teams40),
+      createMatch('ab-sin-hora', 'Abierta Varones', '2026-12-19', 'ab1', 'ab2', { round: 1, time: '', stadium: '' }),
+    ];
+    const grp19: Match = {
+      ...createMatch('grp-19', '+40 Varones', '2026-12-19', 'f40', 'a40', {
+        round: 10,
+        time: '09:05',
+        stadium: 'Cancha 2',
+      }),
+      isPlayoff: true,
+      playoffStage: 'GRUPOS',
+      groupName: 'A',
+    };
+
+    const plan = planCalendarArrangement({
+      matches: [...regular, grp19],
+      teams: [...teams40, ...teamsAb],
+      players: [],
+      activeCategories: ['+40 Varones', 'Abierta Varones'],
+      today: '2026-12-07',
+    });
+
+    expect(
+      plan.warnings.some((w) => w.includes('2026-12-19: no se reacomodó porque tiene partidos de fase de grupos; hay 1 partido(s) sin hora'))
+    ).toBe(true);
+    expect(plan.conflicts).toEqual([]);
+  });
+
+  it('sigue reacomodando fechas sin partidos de grupos', () => {
+    const teamsAb = [
+      createTeam('ab1', 'Abierta 1', 'Abierta Varones'),
+      createTeam('ab2', 'Abierta 2', 'Abierta Varones'),
+      createTeam('ab3', 'Abierta 3', 'Abierta Varones'),
+      createTeam('ab4', 'Abierta 4', 'Abierta Varones'),
+    ];
+    const matches = [
+      createMatch('m1', 'Abierta Varones', '2026-12-12', 'ab1', 'ab2', { round: 1, status: 'FINISHED', homeScore: 1 }),
+      createMatch('m2', 'Abierta Varones', '2026-12-12', 'ab3', 'ab4', { round: 1, status: 'FINISHED', homeScore: 1 }),
+      createMatch('m3', 'Abierta Varones', '2026-12-26', 'ab1', 'ab3', { round: 2, time: '14:30', stadium: 'Cancha 2' }),
+      createMatch('m4', 'Abierta Varones', '2026-12-26', 'ab2', 'ab4', { round: 2, time: '15:35', stadium: 'Cancha 2' }),
+    ];
+
+    const plan = planCalendarArrangement({
+      matches,
+      teams: teamsAb,
+      players: [],
+      activeCategories: ['Abierta Varones'],
+      today: '2026-12-07',
+    });
+
+    expect(plan.retimedMatches).toBeGreaterThan(0);
+    expect(plan.conflicts).toEqual([]);
+  });
+});

@@ -20,6 +20,7 @@ export default defineConfig({
         'src/lib/scheduling/compact.ts',
         'src/lib/scheduling/matchDiff.ts',
         'src/lib/scheduling/arrangeCalendar.ts',
+        'src/lib/scheduling/planConflicts.ts',
         'src/lib/scheduling/exactFill.ts',
         'src/lib/scheduling/timeSlots.ts',
         'src/lib/scheduling/score.ts',
