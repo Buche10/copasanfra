@@ -6,6 +6,7 @@ import { buildSlotHistory, addToHistory, SlotHistory } from './fairness';
 import { generateRandomFixture, isDoubleRoundRobin } from '../fixtureGenerator';
 import { recomputePlayoffs } from '../playoffs';
 import { findCategoriesToComplete, completeCategoryMatches } from './completeCategory';
+import { formatPlanConflicts } from './planConflicts';
 
 export interface ArrangeInput {
   matches: Match[];
@@ -27,6 +28,7 @@ export interface ArrangePlan {
   clearedMatches: number;
   overCapacityDates: { date: string; matches: number; capacity: number }[];
   warnings: string[];
+  conflicts: string[];
 }
 
 /**
@@ -223,7 +225,8 @@ function clearUnplayableFutureMatches(
 ): { matches: Match[]; clearedCount: number } {
   let clearedCount = 0;
   const result = matches.map((m) => {
-    const unplayable = m.playoffStage !== 'GRUPOS' && (!activeSet.has(m.category) || isWithdrawnMatch(m, withdrawn));
+    const unplayable =
+      (m.playoffStage !== 'GRUPOS' && !activeSet.has(m.category)) || isWithdrawnMatch(m, withdrawn);
     if (unplayable && m.date >= nextSat && m.status === 'SCHEDULED') {
       if (m.time !== '' || m.stadium !== '') {
         clearedCount += 1;
@@ -432,6 +435,38 @@ function describeUnfilledCourtDay(d: UnfilledCourtDay): string {
   );
 }
 
+export function hasPlayableGroupMatches(
+  dayMatches: Match[],
+  withdrawn: ReadonlySet<string>
+): boolean {
+  return dayMatches.some(
+    (m) =>
+      m.playoffStage === 'GRUPOS' &&
+      m.status === 'SCHEDULED' &&
+      m.time !== '' &&
+      !isWithdrawnMatch(m, withdrawn)
+  );
+}
+
+function describeGroupDateNotice(
+  date: string,
+  dayMatches: Match[],
+  activeSet: Set<Category>,
+  withdrawn: ReadonlySet<string>
+): string {
+  const missingTime = dayMatches.filter(
+    (m) =>
+      m.status === 'SCHEDULED' &&
+      activeSet.has(m.category) &&
+      !isWithdrawnMatch(m, withdrawn) &&
+      m.time === ''
+  ).length;
+  if (missingTime > 0) {
+    return `${date}: no se reacomodó porque tiene partidos de fase de grupos; hay ${missingTime} partido(s) sin hora que debes programar a mano`;
+  }
+  return `${date}: se mantiene como está porque tiene partidos de fase de grupos`;
+}
+
 function processFutureDates(
   allDates: string[],
   byDate: Map<string, Match[]>,
@@ -449,6 +484,7 @@ function processFutureDates(
   const maxCapacity = MATCH_TIME_SLOTS.length * CANCHAS.length;
   const processedMatches: Match[] = [];
   const scheduledDates: string[] = [];
+  const groupWarnings: string[] = [];
 
   for (const date of allDates) {
     const dayMatches = byDate.get(date) ?? [];
@@ -458,6 +494,12 @@ function processFutureDates(
 
     if (isUntouched) {
       dayMatches.forEach((m) => processedMatches.push(m));
+      continue;
+    }
+
+    if (hasPlayableGroupMatches(dayMatches, withdrawn)) {
+      dayMatches.forEach((m) => processedMatches.push(m));
+      groupWarnings.push(describeGroupDateNotice(date, dayMatches, activeSet, withdrawn));
       continue;
     }
 
@@ -485,7 +527,7 @@ function processFutureDates(
     inactiveMs.forEach((m) => processedMatches.push(m));
   }
 
-  return { processedMatches, retimedMatches, overCapacityDates, scheduledDates };
+  return { processedMatches, retimedMatches, overCapacityDates, scheduledDates, groupWarnings };
 }
 
 function replaceCreatedCategories(
@@ -611,7 +653,8 @@ export function planCalendarArrangement(input: ArrangeInput): ArrangePlan {
   );
 
   const finalMatches = recomputePlayoffs(futureRes.processedMatches, input.teams);
-  const warnings = findWarnings(input.teams, finalMatches, activeSet);
+  const warnings = [...findWarnings(input.teams, finalMatches, activeSet), ...futureRes.groupWarnings];
+  const conflicts = formatPlanConflicts(finalMatches, input.teams, nextSat);
 
   const ownerViolations = findOwnerGapViolations(
     finalMatches.filter((m) => m.date >= nextSat && m.status === 'SCHEDULED'),
@@ -642,5 +685,6 @@ export function planCalendarArrangement(input: ArrangeInput): ArrangePlan {
     clearedMatches: clearedRes.clearedCount,
     overCapacityDates: futureRes.overCapacityDates,
     warnings,
+    conflicts,
   };
 }

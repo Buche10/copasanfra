@@ -43,6 +43,23 @@ const CapacityAlert: React.FC<CapacityAlertProps> = ({ dates }) => {
   );
 };
 
+const ConflictsAlert: React.FC<{ conflicts: string[] }> = ({ conflicts }) => {
+  if (conflicts.length === 0) return null;
+  return (
+    <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl space-y-2 text-rose-800">
+      <div className="flex items-center gap-2 font-black uppercase tracking-wider text-rose-700">
+        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+        <span>Choques en el calendario ({conflicts.length})</span>
+      </div>
+      <div className="space-y-1 font-semibold">
+        {conflicts.map((c, idx) => (
+          <div key={idx}>• {c}</div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 interface CreatedCategoriesProps {
   categories: ArrangePlan['createdCategories'];
 }
@@ -128,6 +145,7 @@ const PlanOverview: React.FC<{ plan: ArrangePlan }> = ({ plan }) => {
   return (
     <div className="space-y-4 pt-2 border-t border-slate-200 text-xs">
       <CapacityAlert dates={plan.overCapacityDates} />
+      <ConflictsAlert conflicts={plan.conflicts} />
       <CreatedCategoriesAlert categories={plan.createdCategories} />
       <PlanCounts
         stale={plan.removedStaleMatches}
@@ -175,6 +193,7 @@ const ActionButtons: React.FC<ActionButtonsProps> = ({
           type="button"
           onClick={onApply}
           disabled={!canApply}
+          title={plan.conflicts.length > 0 ? 'Corrige los choques antes de aplicar' : undefined}
           className="px-5 py-2.5 bg-[#00A859] hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl shadow-md transition-colors flex items-center gap-2"
         >
           <CheckCircle2 className={`w-4 h-4 ${isApplying ? 'animate-spin' : ''}`} />
@@ -192,6 +211,20 @@ function checkHasChanges(plan: ArrangePlan | null): boolean {
         plan.removedStaleMatches > 0 ||
         plan.retimedMatches > 0 ||
         plan.clearedMatches > 0)
+  );
+}
+
+export function canApplyArrangePlan(
+  plan: ArrangePlan | null,
+  hasOnApply: boolean,
+  isApplying: boolean
+): boolean {
+  return Boolean(
+    checkHasChanges(plan) &&
+      plan?.overCapacityDates.length === 0 &&
+      plan?.conflicts.length === 0 &&
+      hasOnApply &&
+      !isApplying
   );
 }
 
@@ -238,7 +271,7 @@ function useArrangeActions(
   };
 
   const handleApplyClick = async () => {
-    if (!plan || !onApplyPlan || isApplying || plan.overCapacityDates.length > 0) return;
+    if (!canApplyArrangePlan(plan, Boolean(onApplyPlan), isApplying) || !plan || !onApplyPlan) return;
     const ok = window.confirm(
       'Se aplicarán los cambios mostrados. Avisa a los delegados de los nuevos horarios.\n\n¿Deseas continuar?'
     );
@@ -252,8 +285,7 @@ function useArrangeActions(
     }
   };
 
-  const hasChanges = checkHasChanges(plan);
-  const canApply = Boolean(hasChanges && plan?.overCapacityDates.length === 0 && onApplyPlan && !isApplying);
+  const canApply = canApplyArrangePlan(plan, Boolean(onApplyPlan), isApplying);
 
   return { plan, isApplying, isReviewing, handleReview, handleApplyClick, canApply };
 }
