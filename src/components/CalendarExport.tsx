@@ -18,7 +18,7 @@ interface CalendarExportProps {
 const WalkoverNotes: React.FC<{ rests: WalkoverRest[]; className?: string }> = ({ rests, className = '' }) =>
   rests.length === 0 ? null : (
     <div className={`rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 ${className}`}>
-      <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-700 mb-1">Descansan (W.O.)</p>
+      <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-700 mb-1">W.O. (rival retirado)</p>
       <ul className="space-y-1">
         {rests.map((r) => (
           <li key={r.matchId} className="text-xs font-semibold text-slate-800 leading-snug">
