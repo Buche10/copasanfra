@@ -272,6 +272,9 @@ export interface TeamStanding {
   pts: number; // Puntos
   bonus?: number;
   regularPosition?: number;
+  // Equipo retirado: aparece al final de la tabla, sin número de puesto, y no
+  // ocupa plaza de clasificación.
+  withdrawn?: boolean;
 }
 
 export interface PlayerScorer {

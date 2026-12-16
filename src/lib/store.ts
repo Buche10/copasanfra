@@ -475,6 +475,7 @@ function createStanding(team: Team): TeamStanding {
     pj: 0, pg: 0, pe: 0, pp: 0,
     gf: 0, gc: 0, dg: 0,
     yellowCards: 0, redCards: 0, fairPlayPoints: 0, pts: 0,
+    ...(team.withdrawn ? { withdrawn: true } : {}),
   };
 }
 
@@ -601,7 +602,14 @@ export function calculateStandings(teams: Team[], matches: Match[], category?: C
   // Tiebreaker order: Puntos -> Diferencia de goles -> Goles a favor
   // -> Enfrentamiento directo (mini-liga entre los equipos que siguen
   // empatados en puntos, DG y GF) -> Fair Play ascendente.
-  return applyTiebreakers(standings, filteredMatches);
+  // Los equipos retirados van al final: sus puntos se siguen contando, pero no
+  // ocupan puesto ni plaza de clasificación.
+  const active = standings.filter((st) => !st.withdrawn);
+  const withdrawn = standings.filter((st) => st.withdrawn);
+  return [
+    ...applyTiebreakers(active, filteredMatches),
+    ...applyTiebreakers(withdrawn, filteredMatches),
+  ];
 }
 
 export function calculateScorers(players: Player[], teams: Team[], matches: Match[], category?: Category | 'ALL'): PlayerScorer[] {

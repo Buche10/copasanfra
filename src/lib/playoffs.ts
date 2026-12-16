@@ -37,7 +37,10 @@ export function recomputePlayoffs(matches: Match[], teams: Team[]): Match[] {
   categories.forEach((cat) => {
     const regularMatches = matches.filter((m) => m.category === cat && !m.isPlayoff);
     const catTeams = teams.filter((t) => t.category === cat);
-    const stdIds = calculateStandings(catTeams, regularMatches, cat).map((s) => s.teamId);
+    // Solo cuentan los equipos activos: un retirado no ocupa plaza.
+    const stdIds = calculateStandings(catTeams, regularMatches, cat)
+      .filter((s) => !s.withdrawn)
+      .map((s) => s.teamId);
 
     const slotMatch = (slot: string): Match | undefined =>
       [...byId.values()].find((m) => m.category === cat && m.isPlayoff && m.bracketSlot === slot);
@@ -55,8 +58,12 @@ export function recomputePlayoffs(matches: Match[], teams: Team[]): Match[] {
     if (hasCuartos) {
       if (hasGroupStage(cat, matches)) {
         if (groupStageComplete(cat, matches)) {
-          const groupA = calculateGroupStandings(cat, catTeams, matches, 'A').map((s) => s.teamId);
-          const groupB = calculateGroupStandings(cat, catTeams, matches, 'B').map((s) => s.teamId);
+          const groupA = calculateGroupStandings(cat, catTeams, matches, 'A')
+            .filter((s) => !s.withdrawn)
+            .map((s) => s.teamId);
+          const groupB = calculateGroupStandings(cat, catTeams, matches, 'B')
+            .filter((s) => !s.withdrawn)
+            .map((s) => s.teamId);
           setTeams('C1', groupA[0] || '', groupB[3] || '');
           setTeams('C2', groupA[1] || '', groupB[2] || '');
           setTeams('C3', groupA[2] || '', groupB[1] || '');

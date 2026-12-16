@@ -207,6 +207,8 @@ export function calculateGroupStandings(
     })
     .sort(
       (a, b) =>
+        // Un retirado queda al final del grupo y no ocupa plaza.
+        Number(!!a.withdrawn) - Number(!!b.withdrawn) ||
         b.pts - a.pts ||
         (a.regularPosition ?? Number.MAX_SAFE_INTEGER) -
           (b.regularPosition ?? Number.MAX_SAFE_INTEGER)

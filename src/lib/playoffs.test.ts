@@ -205,3 +205,63 @@ describe('recomputePlayoffs con fase de grupos', () => {
     expect(dOut[0]).toMatchObject({ homeTeamId: '', awayTeamId: '' });
   });
 });
+
+describe('recomputePlayoffs con equipos retirados', () => {
+  it('un retirado no ocupa puesto: en Abierta el 9.º entra a cuartos', () => {
+    const teams = Array.from({ length: 9 }, (_, i) => makeTeam(`a${i + 1}`, 'Abierta Varones'));
+    // a3 queda 3.º en la tabla pero está retirado
+    teams[2] = { ...teams[2], withdrawn: true };
+    const regular: Match[] = [];
+    let idx = 1;
+    for (let i = 0; i < 9; i++) {
+      for (let j = i + 1; j < 9; j++) {
+        regular.push(makeMatch(`ar-${idx++}`, 'Abierta Varones', 1, `a${i + 1}`, `a${j + 1}`, 1, 0));
+      }
+    }
+    const bracket: Match[] = ['C1', 'C2', 'C3', 'C4'].map((slot) =>
+      makeMatch(`w-${slot}`, 'Abierta Varones', 10, '', '', 0, 0, 'SCHEDULED', {
+        isPlayoff: true,
+        playoffStage: 'CUARTOS',
+        bracketSlot: slot,
+      })
+    );
+    const out = recomputePlayoffs([...regular, ...bracket], teams);
+    // Activos en orden: a1, a2, a4, a5, a6, a7, a8, a9
+    expect(out.find((x) => x.bracketSlot === 'C1')).toMatchObject({ homeTeamId: 'a1', awayTeamId: 'a9' });
+    expect(out.find((x) => x.bracketSlot === 'C2')).toMatchObject({ homeTeamId: 'a2', awayTeamId: 'a8' });
+    expect(out.find((x) => x.bracketSlot === 'C3')).toMatchObject({ homeTeamId: 'a4', awayTeamId: 'a7' });
+    expect(out.find((x) => x.bracketSlot === 'C4')).toMatchObject({ homeTeamId: 'a5', awayTeamId: 'a6' });
+  });
+
+  it('la final directa de Damas/+50 salta a un retirado que va 1.º', () => {
+    const teams = [
+      { ...makeTeam('d1', 'Damas'), withdrawn: true },
+      makeTeam('d2', 'Damas'),
+      makeTeam('d3', 'Damas'),
+    ];
+    const reg = [
+      makeMatch('dr1', 'Damas', 1, 'd1', 'd2', 2, 0),
+      makeMatch('dr2', 'Damas', 2, 'd1', 'd3', 1, 0),
+      makeMatch('dr3', 'Damas', 3, 'd2', 'd3', 1, 0),
+    ];
+    const finalMatch = makeMatch('df', 'Damas', 4, '', '', 0, 0, 'SCHEDULED', {
+      isPlayoff: true,
+      playoffStage: 'FINAL',
+      bracketSlot: 'F',
+    });
+    const out = recomputePlayoffs([...reg, finalMatch], teams);
+    expect(out.find((x) => x.id === 'df')).toMatchObject({ homeTeamId: 'd2', awayTeamId: 'd3' });
+  });
+
+  it('en fase de grupos un retirado queda último de su grupo y no entra a cuartos', () => {
+    const { teams, matches } = buildGroupCategoryData(true);
+    // t1 se retira después de armar los grupos (sigue en el Grupo A).
+    const withWithdrawn = teams.map((t) => (t.id === 't1' ? { ...t, withdrawn: true } : t));
+    const out = recomputePlayoffs(matches, withWithdrawn);
+    // Grupo A activo: t3, t5, t7, t9. Grupo B: t2, t4, t6, t8.
+    expect(out.find((x) => x.bracketSlot === 'C1')).toMatchObject({ homeTeamId: 't3', awayTeamId: 't8' });
+    expect(out.find((x) => x.bracketSlot === 'C2')).toMatchObject({ homeTeamId: 't5', awayTeamId: 't6' });
+    expect(out.find((x) => x.bracketSlot === 'C3')).toMatchObject({ homeTeamId: 't7', awayTeamId: 't4' });
+    expect(out.find((x) => x.bracketSlot === 'C4')).toMatchObject({ homeTeamId: 't9', awayTeamId: 't2' });
+  });
+});
