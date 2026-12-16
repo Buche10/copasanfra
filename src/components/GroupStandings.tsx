@@ -52,7 +52,8 @@ const SingleGroupTable: React.FC<SingleGroupTableProps> = ({
           {standings.map((st, index) => {
             const pos = index + 1;
             const team = teamMap.get(st.teamId);
-            const qualifies = index < 4;
+            const isWithdrawn = !!st.withdrawn;
+            const qualifies = !isWithdrawn && index < 4;
             const bonus = st.bonus ?? 0;
 
             return (
@@ -61,9 +62,17 @@ const SingleGroupTable: React.FC<SingleGroupTableProps> = ({
                 onClick={() => team && onSelectTeam?.(team)}
                 className={`transition-colors ${
                   onSelectTeam ? 'hover:bg-slate-100/70 cursor-pointer group' : ''
-                } ${qualifies ? 'bg-emerald-500/5 font-semibold' : ''}`}
+                } ${qualifies ? 'bg-emerald-500/5 font-semibold' : ''} ${isWithdrawn ? 'opacity-60' : ''}`}
               >
                 <td className="py-3 px-2 sm:px-3 text-center font-bold">
+                  {isWithdrawn ? (
+                    <span
+                      className="px-1.5 py-0.5 rounded-md bg-slate-200 text-slate-600 text-[9px] font-extrabold uppercase tracking-wide"
+                      title="Equipo retirado del torneo: no ocupa puesto de clasificación"
+                    >
+                      Retirado
+                    </span>
+                  ) : (
                   <span
                     className={`w-6 h-6 rounded-lg inline-flex items-center justify-center font-extrabold text-xs ${
                       pos === 1
@@ -75,6 +84,7 @@ const SingleGroupTable: React.FC<SingleGroupTableProps> = ({
                   >
                     {pos}
                   </span>
+                  )}
                 </td>
                 <td className="py-3 px-2 sm:px-3 font-bold text-slate-800">
                   <div className="flex items-center gap-2.5">
@@ -116,6 +126,7 @@ const SingleGroupTable: React.FC<SingleGroupTableProps> = ({
     </div>
     <p className="px-4 py-2.5 text-[11px] text-slate-500 bg-slate-50 border-t border-slate-100">
       Empate en puntos: queda arriba quien terminó mejor en la fase regular.
+      {standings.some((st) => st.withdrawn) && ' Retirado: equipo que dejó el torneo, no ocupa puesto de clasificación.'}
     </p>
   </div>
 );

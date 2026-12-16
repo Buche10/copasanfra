@@ -23,6 +23,11 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
   // Abierta/+40 clasifican 8 (a cuartos); +50/Damas solo los 2 primeros (a la final).
   const isTopTwo = currentCat === 'Damas' || currentCat === '+50 Varones';
   const playoffCutoff = isTopTwo ? 2 : 8;
+  // Los retirados vienen al final y no ocupan puesto: la línea de corte se
+  // cuenta solo con los equipos activos.
+  const activeCount = standings.filter((st) => !st.withdrawn).length;
+  const hasWithdrawn = activeCount < standings.length;
+  const cutoffIndex = Math.min(playoffCutoff, activeCount) - 1;
 
   return (
     <div className="space-y-6">
@@ -72,7 +77,8 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
               {standings.map((st, index) => {
                 const pos = index + 1;
                 const team = teamMap.get(st.teamId);
-                const isPlayoffZone = index < playoffCutoff;
+                const isWithdrawn = !!st.withdrawn;
+                const isPlayoffZone = !isWithdrawn && index < playoffCutoff;
 
                 return (
                   <React.Fragment key={st.teamId}>
@@ -80,11 +86,19 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
                       onClick={() => team && onSelectTeam(team)}
                       className={`hover:bg-slate-100/70 transition-colors cursor-pointer group ${
                         isPlayoffZone ? 'bg-emerald-500/5 font-semibold' : ''
-                      }`}
+                      } ${isWithdrawn ? 'opacity-60' : ''}`}
                     >
                       {/* Position */}
                       <td className="py-4 px-4 text-center font-bold">
                         <div className="flex items-center justify-center">
+                          {isWithdrawn ? (
+                            <span
+                              className="px-1.5 py-0.5 rounded-lg bg-slate-200 text-slate-600 text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wide"
+                              title="Equipo retirado del torneo: no ocupa puesto de clasificación"
+                            >
+                              Retirado
+                            </span>
+                          ) : (
                           <span
                             className={`w-7 h-7 rounded-xl flex items-center justify-center font-extrabold text-xs shadow-sm ${
                               pos === 1
@@ -96,6 +110,7 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
                           >
                             {pos}
                           </span>
+                          )}
                         </div>
                       </td>
 
@@ -150,7 +165,7 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
                     </tr>
 
                     {/* Línea de corte de clasificación */}
-                    {index === playoffCutoff - 1 && index < standings.length - 1 && (
+                    {index === cutoffIndex && index < standings.length - 1 && (
                       <tr className="bg-emerald-500/10 border-y-2 border-emerald-500/50 text-xs font-black text-[#00A859]">
                         <td colSpan={10} className="py-2.5 px-4 text-center tracking-wider uppercase bg-emerald-50/80">
                           {isTopTwo
@@ -174,6 +189,12 @@ export const StandingsTable: React.FC<StandingsTableProps> = ({
               {isTopTwo ? 'Puestos 1 y 2: Clasifican a la Gran Final' : 'Puestos 1 al 8: Clasifican a Play Offs'}
             </span>
           </div>
+          {hasWithdrawn && (
+            <div className="flex items-center gap-2">
+              <span className="px-1.5 py-0.5 rounded-md bg-slate-200 text-slate-600 text-[10px] font-extrabold uppercase">Retirado</span>
+              <span>Equipo que dejó el torneo: no ocupa puesto de clasificación.</span>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <HelpCircle className="w-4 h-4 text-slate-400" />
             <span>Criterios: Puntos → Diferencia Goles → Goles Favor → Enfrentamiento Directo → Fair Play</span>

@@ -172,3 +172,35 @@ describe('calculateStandings: orden de desempate', () => {
     expect(JSON.stringify({ teams, matches })).toBe(snapshot);
   });
 });
+
+describe('calculateStandings: equipos retirados', () => {
+  it('un retirado va al final aunque tenga mas puntos, y queda marcado', () => {
+    const teams = [{ ...makeTeam('a'), withdrawn: true }, makeTeam('b'), makeTeam('c')];
+    const matches = [
+      makeMatch('m1', 'a', 'b', 3, 0),
+      makeMatch('m2', 'a', 'c', 3, 0),
+      makeMatch('m3', 'b', 'c', 1, 0),
+    ];
+    const standings = calculateStandings(teams, matches, CATEGORY);
+
+    expect(standings.map((st) => st.teamId)).toEqual(['b', 'c', 'a']);
+    expect(standings.map((st) => !!st.withdrawn)).toEqual([false, false, true]);
+    // Sus puntos se siguen mostrando tal cual
+    expect(standings[2].pts).toBe(6);
+  });
+
+  it('los activos conservan su orden de desempate y los retirados se ordenan entre ellos', () => {
+    const teams = [
+      { ...makeTeam('a'), withdrawn: true },
+      { ...makeTeam('b'), withdrawn: true },
+      makeTeam('c'),
+      makeTeam('d'),
+    ];
+    const matches = [
+      makeMatch('m1', 'b', 'a', 2, 0),
+      makeMatch('m2', 'd', 'c', 1, 0),
+    ];
+
+    expect(idsInOrder(teams, matches)).toEqual(['d', 'c', 'b', 'a']);
+  });
+});

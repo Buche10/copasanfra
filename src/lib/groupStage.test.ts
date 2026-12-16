@@ -150,6 +150,22 @@ describe('groupStage', () => {
     expect(JSON.stringify({ teams, matches })).toBe(snapshot);
   });
 
+  it('calculateGroupStandings deja al final y marcado a un retirado aunque tenga puntos', () => {
+    const { teams, matches } = buildTenTeamSetup();
+    const groupMatches: Match[] = [
+      { ...makeRegularMatch('g1', 10, 't3', 't1', 3, 0), isPlayoff: true, playoffStage: 'GRUPOS', groupName: 'A' },
+      { ...makeRegularMatch('g2', 11, 't3', 't5', 2, 0), isPlayoff: true, playoffStage: 'GRUPOS', groupName: 'A' },
+      { ...makeRegularMatch('g3', 12, 't7', 't9', 0, 0), isPlayoff: true, playoffStage: 'GRUPOS', groupName: 'A' },
+    ];
+    // t3 se retira cuando el grupo ya estaba armado y con 6 puntos.
+    const withWithdrawn = teams.map((t) => (t.id === 't3' ? { ...t, withdrawn: true } : t));
+    const tableA = calculateGroupStandings('+40 Varones', withWithdrawn, [...matches, ...groupMatches], 'A');
+
+    expect(tableA).toHaveLength(5);
+    expect(tableA[4]).toMatchObject({ teamId: 't3', withdrawn: true, pts: 6, bonus: 0 });
+    expect(tableA.slice(0, 4).some((s) => s.withdrawn)).toBe(false);
+  });
+
   it('generateGroupStageMatches genera 20 partidos, 5 fechas, sin choques de turno/equipo/dueno ni mutacion', () => {
     const { teams, matches } = buildTenTeamSetup();
     // Dos equipos con el mismo clubId en grupos distintos (t1 y t2)
