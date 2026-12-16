@@ -51,6 +51,21 @@ describe('findWalkoverRests', () => {
     expect(findWalkoverRests([match('m1', 'a', 'c', 'FINISHED')], teams)).toEqual([]);
   });
 
+  it('no dice que descansa el equipo que juega otro partido esa fecha', () => {
+    const rests = findWalkoverRests([match('m1', 'a', 'c'), match('m2', 'a', 'b')], teams);
+    expect(rests).toHaveLength(1);
+    expect(rests[0].playsAnotherMatch).toBe(true);
+    expect(walkoverRestNotice(rests[0])).toBe(
+      'Lawyers (Abierta Varones) sí juega esta fecha, pero su partido contra Camaradas no se juega porque ese rival ' +
+        'se retiró del torneo. Para que se le asignen los puntos debe acreditar el valor de la programación.'
+    );
+  });
+
+  it('un W.O. no cuenta como partido real', () => {
+    const [rest] = findWalkoverRests([match('m1', 'a', 'c'), match('m2', 'c', 'b')], teams);
+    expect(rest.playsAnotherMatch).toBe(false);
+  });
+
   it('arma el aviso con el pago de la programación', () => {
     const [rest] = findWalkoverRests([match('m1', 'a', 'c')], teams);
     expect(walkoverRestNotice(rest)).toBe(
