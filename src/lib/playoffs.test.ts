@@ -218,7 +218,7 @@ describe('recomputePlayoffs con equipos retirados', () => {
         regular.push(makeMatch(`ar-${idx++}`, 'Abierta Varones', 1, `a${i + 1}`, `a${j + 1}`, 1, 0));
       }
     }
-    const bracket: Match[] = ['C1', 'C2', 'C3', 'C4'].map((slot) =>
+    const bracket: Match[] = (['C1', 'C2', 'C3', 'C4'] as const).map((slot) =>
       makeMatch(`w-${slot}`, 'Abierta Varones', 10, '', '', 0, 0, 'SCHEDULED', {
         isPlayoff: true,
         playoffStage: 'CUARTOS',
